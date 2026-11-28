@@ -10,7 +10,7 @@ from atlas_preopen_background import score_history
 KST = ZoneInfo("Asia/Seoul")
 URL = "https://raw.githubusercontent.com/tjdgh1139/SUNGHO-Stock-Scanner/main/data/atlas_kr_eod_watch.json"
 KIND = "KR_HISTORICAL_WATCH"
-SOURCE = "FinanceDataReader historical EOD · NOT LIVE"
+SOURCE = "FinanceDataReader KRX-only historical EOD · NOT LIVE"
 READY_AFTER = time(18)  # Conservative data-availability floor for the prior session.
 
 
@@ -73,7 +73,7 @@ def build_watch(universe, load_history, *, now, calendar=None):
         except Exception:
             continue
         if item and item["last_trading_date"] == reference.isoformat():
-            rows.append(item)
+            rows.append({**item, "source": SOURCE})
     rows.sort(key=lambda row: (row["score"], row["volume_ratio"], row["symbol"]), reverse=True)
     if not rows:
         return None

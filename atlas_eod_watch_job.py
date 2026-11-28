@@ -27,13 +27,19 @@ def publish_watch(*, input_path, output_path, load_history, clock):
     return 0
 
 
+def krx_daily_history(reader, symbol, start):
+    # The unprefixed FinanceDataReader route is Naver, not venue-verified KRX.
+    # Do not retry it when the exchange route fails.
+    return reader("KRX:" + symbol, start)
+
+
 def main():
     import FinanceDataReader as fdr
     clock = lambda: datetime.now(timezone.utc)
     start = (clock() - timedelta(days=95)).date().isoformat()
     return publish_watch(input_path=ROOT / "config/atlas_preopen_universe.csv",
                          output_path=ROOT / "data/atlas_kr_eod_watch.json",
-                         load_history=lambda symbol: fdr.DataReader(symbol, start),
+                         load_history=lambda symbol: krx_daily_history(fdr.DataReader, symbol, start),
                          clock=clock)
 
 

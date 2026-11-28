@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from atlas_eod_watch import KST, build_watch, load_watch, preparation_session, validate_watch
-from atlas_eod_watch_job import publish_watch
+from atlas_eod_watch_job import krx_daily_history, publish_watch
 from atlas_preopen_published import validate_snapshot
 
 
@@ -51,6 +51,7 @@ def test_monday_panel_refuses_premature_weekend_and_later_dates():
 
 
 @pytest.mark.parametrize("key,value",[("status","BUY"),("source","KIS live"),
+                                      ("source","FinanceDataReader historical EOD · NOT LIVE"),
                                       ("last_trading_date","2026-11-26"),("score",True),
                                       ("last_close",float("nan")),("symbol","０００６６０")])
 def test_unsafe_rows_are_refused(key, value):
@@ -85,3 +86,13 @@ def test_read_adapter_and_timestamp_errors():
         bad = deepcopy(watch)
         bad["generated_at_utc"] = stamp.isoformat()
         assert validate_watch(bad, now=at(30, 8)) is None
+
+
+def test_job_refuses_provider_fallback_when_explicit_krx_route_errors():
+    requests_seen = []
+    def provider(symbol, start):
+        requests_seen.append((symbol, start))
+        raise RuntimeError("KRX venue source unavailable")
+    with pytest.raises(RuntimeError, match="KRX venue"):
+        krx_daily_history(provider, "000660", "2026-09-01")
+    assert requests_seen == [("KRX:000660", "2026-09-01")]
