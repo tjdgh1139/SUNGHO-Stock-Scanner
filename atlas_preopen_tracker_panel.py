@@ -11,6 +11,7 @@ import pandas as pd
 from atlas_preopen_monitor import freeze_candidates,minute_after_open,minute_record
 from atlas_nxt_revalidation import market_phase,rerank_preopen_on_nxt
 from atlas_preopen_published import load_published,should_use_automatic
+from atlas_eod_watch import load_watch
 
 
 def capture_preopen(frame,market,now=None):
@@ -34,6 +35,10 @@ def render_preopen_tracker(kis_quote_fn,kis_us_quote_fn,us_symbols,tape_factory,
     def background_snapshot():
         return load_published()
 
+    @st.cache_data(ttl=90,show_spinner=False)
+    def historical_watch():
+        return load_watch()
+
     @st.fragment(run_every="5s")
     def panel():
         now=datetime.now(timezone.utc)
@@ -45,8 +50,20 @@ def render_preopen_tracker(kis_quote_fn,kis_us_quote_fn,us_symbols,tape_factory,
         for market,label in (("KR","🇰🇷 한국"),("US","🇺🇸 미국")):
             frozen=st.session_state.get("atlas_frozen_"+market)
             with st.expander(label+" · 장전 고정 후보",expanded=True):
-                if not frozen or not frozen.get("candidates"):
+                if (not frozen or not frozen.get("candidates") or
+                        (market=="KR" and frozen.get("session_date")!=
+                         now.astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d"))):
                     st.info("검증된 장전 자동 후보 아직 없음 · 예약 작업/시세 공급자 확인 필요")
+                    # EOD fallback is displayed separately. It never enters frozen state,
+                    # NXT reranking, opening tracking, or paper-signal inputs.
+                    watch=historical_watch() if market=="KR" else None
+                    if watch:
+                        st.markdown("**전 거래일 일봉 관찰 목록 · 실시간 아님**")
+                        st.caption("기준일 "+watch["reference_date"]+" · 매수 신호·장전 2차 검증 아님")
+                        st.dataframe(pd.DataFrame([{
+                            "종목": row["name"], "일봉 점수": row["score"],
+                            "전 거래일 종가": row["last_close"],
+                        } for row in watch["candidates"]]),hide_index=True,use_container_width=True)
                     continue
                 if market=="KR" and market_phase(now)=="NXT_PRE":
                     st.markdown("**NXT 프리마켓 08:00~08:50 · 장전 후보 즉시 재검증**")
