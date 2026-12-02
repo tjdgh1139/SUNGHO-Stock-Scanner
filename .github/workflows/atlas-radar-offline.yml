@@ -1,0 +1,30 @@
+name: ATLAS radar offline validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'atlas_market_radar*.py'
+      - 'atlas_preopen_radar.py'
+      - 'atlas_radar_preview.py'
+      - 'test_atlas_*radar*.py'
+      - '.github/workflows/atlas-radar-offline.yml'
+permissions:
+  contents: read
+concurrency:
+  group: atlas-radar-offline-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile radar and run offline regressions
+        run: |
+          python -m py_compile atlas_market_radar.py atlas_market_radar_panel.py atlas_preopen_radar.py atlas_radar_preview.py
+          python -m unittest -v test_atlas_market_radar test_atlas_preopen_radar test_atlas_radar_krx test_atlas_radar_preview
