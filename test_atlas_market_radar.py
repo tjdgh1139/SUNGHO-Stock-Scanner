@@ -63,10 +63,17 @@ class RadarTest(unittest.TestCase):
         new=sweep(u,lambda codes:payload(codes,price=201,amount=4.2e9,high=201),lambda:newtime,lambda t:True)
         c=radar(new,old)[0]
         self.assertEqual(c[3],"급등 전조 관찰")
-        self.assertEqual(confirm_early(c,c[4],newtime),(newtime,201))
+        self.assertIsNone(confirm_early(c,c[4],newtime))
+        self.assertEqual(confirm_early(c,c[4],newtime,exchange_trade_at=newtime),(newtime,201))
+        for offset in (-13, 1, -86400):
+            with self.subTest(exchange_time_offset=offset):
+                self.assertIsNone(confirm_early(c,c[4],newtime,
+                    exchange_trade_at=newtime+timedelta(seconds=offset)))
+        self.assertIsNone(confirm_early(c,c[4],newtime,
+            exchange_trade_at=newtime.replace(tzinfo=None)))
         explosive=Quote(c[2],216,8,4.9e9,110,216,newtime)
-        self.assertIsNone(confirm_early(c,explosive,newtime))
-        self.assertIsNone(confirm_early(c,c[4],newtime+timedelta(seconds=13)))
+        self.assertIsNone(confirm_early(c,explosive,newtime,exchange_trade_at=newtime))
+        self.assertIsNone(confirm_early(c,c[4],newtime+timedelta(seconds=13),exchange_trade_at=newtime))
 
     def test_cross_day_never_early(self):
         u=listing(2)
