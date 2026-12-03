@@ -56,6 +56,8 @@ def _job(roster, request, cal, previous, cache):
                 for item in early:
                     code = item[2]
                     if code in quotes:
+                        # This endpoint supplies receipt time only. Leave the
+                        # candidate unverified until a KRX trade is matched.
                         confirmed = confirm_early(item,quotes[code],now)
                         if confirmed:
                             rechecked[code] = confirmed
@@ -85,7 +87,7 @@ def _job(roster, request, cal, previous, cache):
             except Exception:
                 pass
         if state == "급등 전조 관찰" and code not in rechecked:
-            state = "전조 재확인 미통과"
+            state = "체결 시각 미검증"
         signal = rechecked.get(code)
         context = rebound_context(cache.get(history_key,[]),q,today,prior)
         rows.append({"종목":roster[code].name,"코스피·코스닥":roster[code].market,"코드":code,
@@ -169,7 +171,7 @@ def render_market_radar(listing_fn, kis_get, key, secret):
             st.subheader("급등 전조 · 재확인 통과")
             st.dataframe(early,hide_index=True)
         elif rows:
-            st.info("이번 회차의 급등 전조 재확인 통과 종목은 없습니다.")
+            st.info("별도 KRX 체결 시각이 확인되지 않아 전조 확정은 표시하지 않습니다.")
         if other:
             with st.expander("이미 상승했거나 전조가 미확인된 종목"):
                 st.dataframe(other,hide_index=True)
