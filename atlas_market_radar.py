@@ -177,12 +177,20 @@ def rebound_context(daily, quote, session_day, prior_session):
     return "뚜렷한 재상승 패턴 없음"
 
 
-def confirm_early(candidate, fresh, when):
-    """Do not emit an early signal on first-pass guesses or aged/extended rechecks."""
+def confirm_early(candidate, fresh, when, *, exchange_trade_at=None):
+    """Require a separately matched KRX execution timestamp, not local receipt time."""
+    if (exchange_trade_at is None or exchange_trade_at.utcoffset() is None
+            or when.utcoffset() is None or fresh.received.utcoffset() is None):
+        return None
+    if (exchange_trade_at.astimezone(KST).date() != when.astimezone(KST).date()
+            or not exchange_trade_at <= fresh.received <= when
+            or (when-exchange_trade_at).total_seconds() > 12):
+        return None
     if candidate[3] != "급등 전조 관찰" or candidate[2] != fresh.code:
         return None
     base = candidate[4]
-    if not (0 <= (when-fresh.received).total_seconds() <= 12
+    if not (base.received.astimezone(KST).date() == when.astimezone(KST).date()
+            and 0 <= (when-fresh.received).total_seconds() <= 12
             and 0 <= (fresh.received-base.received).total_seconds() <= 90
             and .2 <= fresh.pct <= EARLY_DAY_MAX
             and fresh.turnover >= base.turnover
