@@ -6,7 +6,11 @@ A missing calendar never means the market is open.
 from datetime import date
 
 
-def krx_session(day,*,calendar=None):
+class CalendarUnavailable(RuntimeError):
+    """The calendar could not determine whether the exchange is open."""
+
+
+def krx_session(day,*,calendar=None,strict=False):
     if not isinstance(day,date):
         return False
     try:
@@ -14,5 +18,7 @@ def krx_session(day,*,calendar=None):
             import exchange_calendars
             calendar=exchange_calendars.get_calendar("XKRX")
         return bool(calendar.is_session(day.isoformat()))
-    except (ImportError,ValueError,TypeError,KeyError,OverflowError):
+    except (ImportError,ValueError,TypeError,KeyError,OverflowError) as exc:
+        if strict:
+            raise CalendarUnavailable("KRX calendar unavailable") from exc
         return False
