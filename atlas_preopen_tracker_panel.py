@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import time
 import streamlit as st
 import pandas as pd
-from atlas_preopen_monitor import freeze_candidates,minute_after_open,minute_record
+from atlas_preopen_monitor import ZONE,freeze_candidates,minute_after_open,minute_record
 from atlas_nxt_revalidation import market_phase,rerank_preopen_on_nxt
 from atlas_preopen_published import load_published,should_use_automatic
 
@@ -25,6 +25,12 @@ def capture_preopen(frame,market,now=None):
     return frozen
 
 
+def _for_current_session(snapshot,market,now):
+    if not isinstance(snapshot,dict) or snapshot.get("market")!=market:
+        return None
+    return snapshot if snapshot.get("session_date")==now.astimezone(ZONE[market]).strftime("%Y%m%d") else None
+
+
 def render_preopen_tracker(kis_quote_fn,kis_us_quote_fn,us_symbols,tape_factory,
                            websocket_capability,kis_configured,secret_value):
     st.markdown("### 📌 A. 장전 스캔 후보 · 개장 1~5분 추적")
@@ -37,13 +43,13 @@ def render_preopen_tracker(kis_quote_fn,kis_us_quote_fn,us_symbols,tape_factory,
     @st.fragment(run_every="5s")
     def panel():
         now=datetime.now(timezone.utc)
-        automatic=background_snapshot()
+        automatic=_for_current_session(background_snapshot(),"KR",now)
         if should_use_automatic(st.session_state.get("atlas_frozen_KR"),
                                 st.session_state.get("atlas_preopen_source_KR"),automatic):
             st.session_state["atlas_frozen_KR"]=automatic
             st.session_state["atlas_preopen_source_KR"]="automatic"
         for market,label in (("KR","🇰🇷 한국"),("US","🇺🇸 미국")):
-            frozen=st.session_state.get("atlas_frozen_"+market)
+            frozen=_for_current_session(st.session_state.get("atlas_frozen_"+market),market,now)
             with st.expander(label+" · 장전 고정 후보",expanded=True):
                 if not frozen or not frozen.get("candidates"):
                     st.info("검증된 장전 자동 후보 아직 없음 · 예약 작업/시세 공급자 확인 필요")
