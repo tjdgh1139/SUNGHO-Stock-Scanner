@@ -7,7 +7,7 @@ import time
 import pandas as pd
 import streamlit as st
 
-from atlas_market_radar import KST, QUOTE_PATH, QUOTE_TR, confirm_early, parse_batch, quote_params, radar, rebound_context, sweep, universe
+from atlas_market_radar import KST, QUOTE_PATH, QUOTE_TR, confirm_early, early_rows_for_display, parse_batch, quote_params, radar, rebound_context, sweep, universe
 
 KIS = "https://openapi.koreainvestment.com:9443"
 DAILY_PATH = "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice"
@@ -58,9 +58,11 @@ def _job(roster, request, cal, previous, cache):
                     if code in quotes:
                         # This endpoint supplies receipt time only. Leave the
                         # candidate unverified until a KRX trade is matched.
-                        confirmed = confirm_early(item,quotes[code],now)
+                        exchange_trade_at = None  # No exchange trade timestamp in this batch.
+                        confirmed = confirm_early(
+                            item, quotes[code], now, exchange_trade_at=exchange_trade_at)
                         if confirmed:
-                            rechecked[code] = confirmed
+                            rechecked[code] = (*confirmed, exchange_trade_at)
         except Exception:
             pass
     today = result.started.astimezone(KST).date()
@@ -95,7 +97,8 @@ def _job(roster, request, cal, previous, cache):
                      "분당 거래대금(억)":round(rate/1e8,2) if rate is not None else None,
                      "레이더 점수":score,"장중 분류":state,"일봉 흐름":context,
                      "전조 확인 KST":signal[0].astimezone(KST).strftime("%H:%M:%S") if signal else None,
-                     "전조 기준가":int(signal[1]) if signal else None})
+                     "전조 기준가":int(signal[1]) if signal else None,
+                     "_krx_trade_at":signal[2] if signal else None})
     return result, rows
 
 def render_market_radar(listing_fn, kis_get, key, secret):
@@ -165,8 +168,7 @@ def render_market_radar(listing_fn, kis_get, key, secret):
                                   for c,reason in result.reasons.items()],hide_index=True)
             return
         st.caption("공급자 목록 기준 전체 시세 수신 · 실제 상장종목 일치와 공급자 장중 성능은 별도 검증")
-        early = [r for r in rows if r["전조 확인 KST"]]
-        other = [r for r in rows if not r["전조 확인 KST"]]
+        early, other = early_rows_for_display(rows, _now())
         if early:
             st.subheader("급등 전조 · 재확인 통과")
             st.dataframe(early,hide_index=True)
