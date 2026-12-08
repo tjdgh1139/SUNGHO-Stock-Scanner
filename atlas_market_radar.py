@@ -177,14 +177,35 @@ def rebound_context(daily, quote, session_day, prior_session):
     return "뚜렷한 재상승 패턴 없음"
 
 
+def fresh_krx_trade(exchange_trade_at, when):
+    """The same time gate applies to confirmation and to first/subsequent display."""
+    return (isinstance(exchange_trade_at, datetime) and isinstance(when, datetime)
+            and exchange_trade_at.utcoffset() is not None and when.utcoffset() is not None
+            and exchange_trade_at.astimezone(KST).date() == when.astimezone(KST).date()
+            and 0 <= (when-exchange_trade_at).total_seconds() <= 12)
+
+
+def early_rows_for_display(rows, visible_at):
+    """Never promote or keep a row as actionable after its verified trade expires."""
+    early, other = [], []
+    for row in rows:
+        visible = dict(row)
+        trade_at = visible.pop("_krx_trade_at", None)
+        if visible.get("전조 확인 KST") and fresh_krx_trade(trade_at, visible_at):
+            early.append(visible)
+            continue
+        if visible.get("전조 확인 KST"):
+            visible.update({"장중 분류": "체결 시각 만료·미검증",
+                            "전조 확인 KST": None, "전조 기준가": None})
+        other.append(visible)
+    return early, other
+
+
 def confirm_early(candidate, fresh, when, *, exchange_trade_at=None):
     """Require a separately matched KRX execution timestamp, not local receipt time."""
-    if (exchange_trade_at is None or exchange_trade_at.utcoffset() is None
-            or when.utcoffset() is None or fresh.received.utcoffset() is None):
-        return None
-    if (exchange_trade_at.astimezone(KST).date() != when.astimezone(KST).date()
-            or not exchange_trade_at <= fresh.received <= when
-            or (when-exchange_trade_at).total_seconds() > 12):
+    if (not fresh_krx_trade(exchange_trade_at, when)
+            or fresh.received.utcoffset() is None
+            or not exchange_trade_at <= fresh.received <= when):
         return None
     if candidate[3] != "급등 전조 관찰" or candidate[2] != fresh.code:
         return None
