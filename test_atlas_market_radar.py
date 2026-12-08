@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, date, timezone
 import unittest
 from atlas_market_radar import (universe, sweep, radar, rebound_context, quote_params,
-                               parse_batch, confirm_early, first_followthrough, Quote)
+                               parse_batch, confirm_early, first_followthrough, early_rows_for_display, Quote)
 
 T = datetime(2026, 12, 2, 1, tzinfo=timezone.utc)
 
@@ -74,6 +74,27 @@ class RadarTest(unittest.TestCase):
         explosive=Quote(c[2],216,8,4.9e9,110,216,newtime)
         self.assertIsNone(confirm_early(c,explosive,newtime,exchange_trade_at=newtime))
         self.assertIsNone(confirm_early(c,c[4],newtime+timedelta(seconds=13),exchange_trade_at=newtime))
+
+    def test_display_expires_by_trade_time_not_worker_confirmation(self):
+        row = {"전조 확인 KST": "10:00:10", "전조 기준가": 200, "_krx_trade_at": T,
+               "장중 분류": "급등 전조 관찰"}
+        early, other = early_rows_for_display([row], T+timedelta(seconds=12))
+        self.assertEqual(len(early), 1)
+        self.assertNotIn("_krx_trade_at", early[0])
+        self.assertEqual(other, [])
+        early, other = early_rows_for_display([row], T+timedelta(seconds=12, microseconds=1))
+        self.assertEqual(early, [])
+        self.assertIsNone(other[0]["전조 기준가"])
+        self.assertIsNone(other[0]["전조 확인 KST"])
+        self.assertEqual(row["전조 기준가"], 200)
+
+    def test_display_fails_closed_on_missing_future_or_unzoned_trade_time(self):
+        for trade_at in (None, T+timedelta(seconds=1), T.replace(tzinfo=None)):
+            with self.subTest(trade_at=trade_at):
+                row = {"전조 확인 KST": "10:00:00", "전조 기준가": 200, "_krx_trade_at": trade_at}
+                early, other = early_rows_for_display([row], T)
+                self.assertFalse(early)
+                self.assertIsNone(other[0]["전조 확인 KST"])
 
     def test_cross_day_never_early(self):
         u=listing(2)
