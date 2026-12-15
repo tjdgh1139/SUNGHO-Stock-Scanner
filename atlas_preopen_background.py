@@ -7,6 +7,7 @@ and moving-average evidence. Missing data means no recommendation.
 from datetime import datetime,timezone,timedelta
 from zoneinfo import ZoneInfo
 import math
+from atlas_market_calendar import previous_krx_session
 
 KST=ZoneInfo("Asia/Seoul")
 MIN_BARS=22
@@ -26,7 +27,7 @@ def phase(now):
     return None
 
 
-def score_history(symbol,name,sector,history,*,now):
+def score_history(symbol,name,sector,history,*,now,reference=None):
     """DataFrame with actual Date index and Close, Volume, High, Low."""
     try:
         if history is None or len(history)<MIN_BARS:
@@ -38,7 +39,9 @@ def score_history(symbol,name,sector,history,*,now):
         last_date=df.index[-1]
         date=last_date.date() if hasattr(last_date,"date") else last_date
         age=(now.astimezone(KST).date()-date).days
-        if not 1<=age<=MAX_EOD_AGE_DAYS:
+        if reference is not None and date!=reference:
+            return None
+        if reference is None and not 1<=age<=MAX_EOD_AGE_DAYS:
             return None
         closes=[float(x) for x in df["Close"]]
         volumes=[float(x) for x in df["Volume"]]
@@ -76,16 +79,19 @@ def score_history(symbol,name,sector,history,*,now):
         return None
 
 
-def build_snapshot(universe,load_history,*,now=None,limit=5):
+def build_snapshot(universe,load_history,*,now=None,limit=5,calendar=None):
     now=now or datetime.now(timezone.utc)
     current_phase=phase(now)
     if current_phase is None:
+        return None
+    prior=previous_krx_session(now.astimezone(KST).date(), calendar=calendar)
+    if prior is None:
         return None
     items=[]
     for code,name,sector in universe:
         try:
             history=load_history(code)
-            item=score_history(code,name,sector,history,now=now)
+            item=score_history(code,name,sector,history,now=now,reference=prior)
             if item:
                 items.append(item)
         except Exception:
