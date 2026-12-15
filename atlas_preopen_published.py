@@ -3,12 +3,13 @@ from datetime import datetime,timezone
 from zoneinfo import ZoneInfo
 import math
 import requests
+from atlas_market_calendar import previous_krx_session
 
 URL="https://raw.githubusercontent.com/tjdgh1139/SUNGHO-Stock-Scanner/main/data/atlas_preopen_kr_latest.json"
 KST=ZoneInfo("Asia/Seoul")
 
 
-def validate_snapshot(snapshot,*,now=None):
+def validate_snapshot(snapshot,*,now=None,calendar=None):
     now=now or datetime.now(timezone.utc)
     if not isinstance(snapshot,dict) or snapshot.get("schema_version")!=1:
         return None
@@ -40,6 +41,9 @@ def validate_snapshot(snapshot,*,now=None):
         rows=snapshot["candidates"]
         if not isinstance(rows,list) or not 1<=len(rows)<=5 or len(rows)>validated:
             return None
+        prior=previous_krx_session(local_generated.date(), calendar=calendar)
+        if prior is None:
+            return None
         frozen=[]
         seen=set()
         for r in rows:
@@ -52,7 +56,7 @@ def validate_snapshot(snapshot,*,now=None):
             if not (math.isfinite(score) and 0<=score<=100 and math.isfinite(price) and price>0):
                 return None
             last_date=datetime.strptime(r["last_trading_date"],"%Y-%m-%d").date()
-            if not 1<=(local_generated.date()-last_date).days<=5:
+            if last_date!=prior:
                 return None
             if "NOT LIVE" not in str(r.get("source","")):
                 return None
